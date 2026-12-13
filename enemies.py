@@ -1,6 +1,6 @@
 """敵テンプレート定義と敵生成ロジック。
 
-新しい敵を追加するには ENEMY_TEMPLATES にエントリを追加するだけでよい。
+新しい敵を追加するには data/enemies.json にエントリを追加するだけでよい。
 """
 
 from __future__ import annotations
