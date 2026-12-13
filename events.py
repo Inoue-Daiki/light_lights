@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from config import EVENT_TRIGGER_CHANCE, FREE_EVENT_CHANCE
+from items import DATA_DIR, ITEMS
 from models import EventOption, Hero, RunState
-from content_data import load_content
 from ui import PromptChoice, clear_screen
 
 
@@ -30,8 +31,9 @@ def _grant_reward(
         print(f"HPが{healed}回復した。")
         return
     if reward_kind == "potion":
-        hero.potions += reward_amount
-        print(f"回復薬を{reward_amount}個獲得した。")
+        key = random.choice(list(ITEMS))
+        hero.bag[key] = hero.bag.get(key, 0) + reward_amount
+        print(f"{ITEMS[key].name}を{reward_amount}個獲得した。")
         return
     if reward_kind == "attack":
         hero.attack += reward_amount
@@ -64,7 +66,7 @@ class Event(ABC):
 class FreeEventTemplate(Event):
     """リスクなし・コストなしのボーナスイベント。
 
-    新しい無料イベントを追加するには FREE_EVENT_TEMPLATES にエントリを追加する。
+    新しい無料イベントを追加するには data/events.json の free にエントリを追加する。
     reward_kind: "heal" | "gold" | "potion" | "attack" | "defense" | "speed"
     """
 
@@ -87,7 +89,7 @@ class FreeEventTemplate(Event):
 class PaidEventTemplate(Event):
     """所持金を払ってリターンを狙うリスク型イベント。
 
-    新しい有料イベントを追加するには PAID_EVENT_TEMPLATES にエントリを追加する。
+    新しい有料イベントを追加するには data/events.json の paid にエントリを追加する。
     reward_kind: "heal" | "gold" | "potion" | "attack" | "defense" | "speed"
     """
 
@@ -126,15 +128,9 @@ class PaidEventTemplate(Event):
 
 
 # ── イベント一覧 ──
-# 新しいイベントを追加するにはここにエントリを追加するだけでよい。
-
-_DATA = load_content("events.json")
-FREE_EVENT_TEMPLATES: list[FreeEventTemplate] = [
-    FreeEventTemplate(**entry) for entry in _DATA["free"]
-]
-PAID_EVENT_TEMPLATES: list[PaidEventTemplate] = [
-    PaidEventTemplate(**entry) for entry in _DATA["paid"]
-]
+_records = json.loads((DATA_DIR / "events.json").read_text(encoding="utf-8"))
+FREE_EVENT_TEMPLATES = [FreeEventTemplate(**entry) for entry in _records["free"]]
+PAID_EVENT_TEMPLATES = [PaidEventTemplate(**entry) for entry in _records["paid"]]
 
 
 # ── 公開API ──

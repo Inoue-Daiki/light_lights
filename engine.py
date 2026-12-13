@@ -9,14 +9,18 @@ from copy import deepcopy
 import config as cfg
 from battle import get_dodge_chance, get_escape_chance
 from content_data import load_content
-from enemies import ENEMY_TEMPLATES
-from events import RISK_OPTIONS, FREE_EVENT_TEMPLATES, PAID_EVENT_TEMPLATES
+from enemies import EnemyTemplate
+from events import RISK_OPTIONS, FreeEventTemplate, PaidEventTemplate
 from models import PermanentUpgrades, RunState
 from shop import SHOP_UPGRADES, build_hero, reset_upgrades
 
 TYPES = ("battle", "battle", "event", "rest", "treasure", "merchant", "elite")
 LABELS = {"battle":"戦闘", "event":"遭遇", "rest":"休息", "treasure":"宝箱",
           "merchant":"商人", "elite":"強敵", "boss":"ボス", "start":"出発"}
+V02_ENEMY_TEMPLATES = [EnemyTemplate(**entry) for entry in load_content("enemies.json")]
+V02_EVENT_DATA = load_content("events.json")
+V02_FREE_EVENTS = [FreeEventTemplate(**entry) for entry in V02_EVENT_DATA["free"]]
+V02_PAID_EVENTS = [PaidEventTemplate(**entry) for entry in V02_EVENT_DATA["paid"]]
 
 def make_map(rng):
     layers = [[{"id":"start", "floor":0, "kind":"start", "next":[]}]]
@@ -51,6 +55,7 @@ class Game:
         self.seed = seed if seed is not None else random.SystemRandom().randrange(2**63)
         self.rng = random.Random(self.seed)
         self.hero = build_hero(self.upgrades)
+        self.hero.bag = {"potion": 2}
         self.run = RunState(soul_shards=self.run.soul_shards)
         self.nodes = make_map(self.rng)
         self.current = "start"
@@ -82,7 +87,7 @@ class Game:
                       kind=self.nodes[n]["kind"]) for n in self.nodes[self.current]["next"]]
         if self.phase == "battle":
             result = [o("attack","攻撃"), o("guard","防御")]
-            if h.potions and h.hp < h.max_hp:
+            if h.bag["potion"] and h.hp < h.max_hp:
                 result.append(o("heal","回復薬"))
             if self.nodes[self.current]["kind"] != "boss":
                 result.append(o("escape","逃走", chance=get_escape_chance(h,self.enemy)))
@@ -113,7 +118,7 @@ class Game:
         if self.phase == "event":
             event = {"name":self.event["name"],"description":self.event["description"]} if isinstance(self.event,dict) else {"name":self.event.name,"description":self.event.description}
         return {"seed":self.seed,"revision":self.revision,"phase":self.phase,
-                "hero":asdict(self.hero),"resources":asdict(self.run),"upgrades":asdict(self.upgrades),
+                "hero":{**asdict(self.hero), "potions":self.hero.bag["potion"]},"resources":asdict(self.run),"upgrades":asdict(self.upgrades),
                 "map":deepcopy(list(self.nodes.values())), "current":self.current,"visited":list(self.visited),
                 "enemy":asdict(self.enemy) if self.enemy is not None else None,
                 "intent":self._intent() if self.phase=="battle" else None,"event":event,
@@ -128,7 +133,7 @@ class Game:
         elif kind == "gold":
             self.run.gold += amount
         elif kind == "potion":
-            self.hero.potions += amount
+            self.hero.bag["potion"] += amount
         elif kind in ("attack","defense","speed"):
             setattr(self.hero,kind,getattr(self.hero,kind)+amount)
         else:
@@ -144,7 +149,7 @@ class Game:
         self._log(LABELS[kind]+"に進んだ。")
         if kind in ("battle","elite","boss"):
             self.phase = "battle"
-            self.enemy = self.rng.choice(ENEMY_TEMPLATES).create(n["floor"])
+            self.enemy = self.rng.choice(V02_ENEMY_TEMPLATES).create(n["floor"])
             self.turn = 0
             if kind != "battle":
                 self.enemy.name = "Guardian" if kind=="boss" else "Elite "+self.enemy.name
@@ -157,12 +162,12 @@ class Game:
             if mode == 0:
                 self.event = self.rng.choice(self.events)
             elif mode == 1:
-                event = self.rng.choice(FREE_EVENT_TEMPLATES)
+                event = self.rng.choice(V02_FREE_EVENTS)
                 self._log(event.flavor_text)
                 self._reward(event.reward_kind,self.rng.randint(event.min_amount,event.max_amount))
                 self.phase = "route"
             else:
-                self.event = self.rng.choice(PAID_EVENT_TEMPLATES)
+                self.event = self.rng.choice(V02_PAID_EVENTS)
 
     def _hit(self, attacker, defender, heavy=False, guard=False):
         if self.rng.random() <= get_dodge_chance(attacker.speed,defender.speed):
@@ -204,7 +209,7 @@ class Game:
         else:
             def player():
                 if action == "heal":
-                    h.potions -= 1
+                    h.bag["potion"] -= 1
                     self._reward("heal",self.items["potion"]["heal"])
                 else:
                     self._hit(h,e)

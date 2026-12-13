@@ -1,9 +1,28 @@
 import unittest
-from engine import Game, make_map
+from engine import Game, V02_ENEMY_TEMPLATES, V02_FREE_EVENTS, make_map
 from agents import POLICIES, simulate
+from enemies import ENEMY_TEMPLATES
+from events import FREE_EVENT_TEMPLATES
 import random
 
 class EngineTests(unittest.TestCase):
+    def test_legacy_and_headless_content_remain_separate(self):
+        self.assertEqual(ENEMY_TEMPLATES[0].name, "スライム")
+        self.assertEqual(V02_ENEMY_TEMPLATES[0].name, "Slime")
+        self.assertEqual(FREE_EVENT_TEMPLATES[0].name, "湧き水")
+        self.assertEqual(V02_FREE_EVENTS[0].name, "小さな幸運")
+
+    def test_headless_potion_inventory(self):
+        game = Game(5)
+        self.assertEqual(game.get_state()["hero"]["potions"], 2)
+        game._enter("boss")
+        game.hero.hp -= 10
+        game.enemy.speed = 0
+        game.enemy.attack = 0
+        game.execute_action("heal", game.revision)
+        self.assertEqual(game.get_state()["hero"]["potions"], 1)
+        self.assertEqual(game.hero.bag["potion"], 1)
+
     def test_map_reachable_and_merged(self):
         for seed in range(20):
             nodes=make_map(random.Random(seed))
