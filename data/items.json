@@ -1,0 +1,14 @@
+{
+  "herb": {
+    "name": "薬草",
+    "description": "回復用の薬草。",
+    "heal": 10,
+    "starting_count": 1
+  },
+  "bread": {
+    "name": "パン",
+    "description": "携帯用の食料。",
+    "heal": 6,
+    "starting_count": 1
+  }
+}
